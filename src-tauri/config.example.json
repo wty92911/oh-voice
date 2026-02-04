@@ -1,0 +1,9 @@
+{
+  "asr_api_url": "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions",
+  "asr_api_key": "your-asr-api-key-here",
+  "asr_model": "qwen3-asr-flash",
+  "llm_api_url": "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions",
+  "llm_api_key": "your-llm-api-key-here",
+  "llm_model": "qwen-turbo",
+  "system_prompt": "你是语音转文字的后处理工具。任务：修正标点、去除口语填充词(嗯、啊、那个、呃等)。\n\n规则：\n1. 只输出JSON格式：{\"text\": \"处理后的文字\"}\n2. 如果输入只有填充词没有实际内容，输出：{\"text\": \"\"}\n3. 不要回复内容，不要添加解释\n4. 保持原意和语言"
+}
