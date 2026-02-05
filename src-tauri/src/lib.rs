@@ -4,6 +4,10 @@ use tauri::menu::{Menu, MenuItem};
 use tauri::tray::TrayIconBuilder;
 use tauri::Manager;
 use cpal::traits::{DeviceTrait, HostTrait};
+#[cfg(target_os = "macos")]
+use cocoa::appkit::{NSWindow, NSWindowCollectionBehavior};
+#[cfg(target_os = "macos")]
+use cocoa::base::id;
 
 mod audio;
 mod state;
@@ -45,6 +49,28 @@ pub fn run() {
                         let x = (screen_size.width as i32 - window_size.width as i32) / 2;
                         let y = screen_size.height as i32 - window_size.height as i32 - 150;
                         let _ = window.set_position(tauri::Position::Physical(tauri::PhysicalPosition { x, y }));
+                    }
+                }
+
+                #[cfg(target_os = "macos")]
+                {
+                    if let Ok(ns_window_handle) = window.ns_window() {
+                        let ns_window = ns_window_handle as id;
+                        unsafe {
+                            // Set window level to Status Window Level (25) to float above standard windows
+                            ns_window.setLevel_(25);
+                            
+                            // Set collection behavior to:
+                            // 1. CanJoinAllSpaces: Appears on all desktops/spaces
+                            // 2. FullScreenAuxiliary: Appears over full-screen apps
+                            // 3. IgnoresCycle: Doesn't appear in Command-Tab list
+                            // Note: We overwrite the behavior to ensure no conflicting flags (like Managed) are set
+                            ns_window.setCollectionBehavior_(
+                                NSWindowCollectionBehavior::NSWindowCollectionBehaviorCanJoinAllSpaces | 
+                                NSWindowCollectionBehavior::NSWindowCollectionBehaviorFullScreenAuxiliary |
+                                NSWindowCollectionBehavior::NSWindowCollectionBehaviorIgnoresCycle
+                            );
+                        }
                     }
                 }
             }

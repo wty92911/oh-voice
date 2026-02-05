@@ -1,7 +1,7 @@
 use device_query::{DeviceQuery, DeviceState};
 use std::thread;
 use std::time::{Duration, Instant};
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, Manager, PhysicalPosition};
 use crate::state::{AppState, AppStatus};
 use crate::audio::AudioRecorder;
 use crate::processing::{process_audio_file, AudioValidation};
@@ -20,6 +20,79 @@ fn is_fn_pressed() -> bool {
 fn has_other_keys_pressed(device_state: &DeviceState) -> bool {
     let keys = device_state.get_keys();
     !keys.is_empty()
+}
+
+fn update_window_position(app_handle: &AppHandle) {
+    if let Some(window) = app_handle.get_webview_window("main") {
+        let device_state = DeviceState::new();
+        let mouse = device_state.get_mouse();
+        let mouse_x = mouse.coords.0;
+        let mouse_y = mouse.coords.1;
+
+        if let Ok(monitors) = window.available_monitors() {
+            let mut best_monitor = None;
+            let mut min_distance = f64::MAX;
+
+            for m in monitors {
+                let scale_factor = m.scale_factor();
+                let pos = m.position();
+                let size = m.size();
+
+                // Convert monitor physical bounds to logical
+                #[cfg(target_os = "macos")]
+                let (m_x, m_y, m_w, m_h) = (
+                    pos.x as f64 / scale_factor,
+                    pos.y as f64 / scale_factor,
+                    size.width as f64 / scale_factor,
+                    size.height as f64 / scale_factor
+                );
+
+                #[cfg(not(target_os = "macos"))]
+                let (m_x, m_y, m_w, m_h) = (
+                    pos.x as f64,
+                    pos.y as f64,
+                    size.width as f64,
+                    size.height as f64
+                );
+                
+                let mx = mouse_x as f64;
+                let my = mouse_y as f64;
+
+                // Check if mouse is strictly within this monitor
+                if mx >= m_x && mx < m_x + m_w && my >= m_y && my < m_y + m_h {
+                    best_monitor = Some(m);
+                    break;
+                }
+
+                // Fallback: calculate distance to monitor center to find closest monitor
+                // (Useful if mouse is slightly off-screen or coordinate mismatch)
+                let center_x = m_x + m_w / 2.0;
+                let center_y = m_y + m_h / 2.0;
+                let dist = (mx - center_x).powi(2) + (my - center_y).powi(2);
+                
+                if dist < min_distance {
+                    min_distance = dist;
+                    best_monitor = Some(m);
+                }
+            }
+
+            if let Some(m) = best_monitor {
+                let pos = m.position();
+                let size = m.size();
+                if let Ok(window_size) = window.outer_size() {
+                    let w = window_size.width as i32;
+                    let h = window_size.height as i32;
+                    
+                    // Center horizontally on the monitor (Physical coordinates)
+                    let center_x = pos.x + (size.width as i32 - w) / 2;
+                    // Position at bottom: 150px from bottom (Physical coordinates)
+                    let bottom_y = pos.y + size.height as i32 - h - 150;
+                    
+                    let _ = window.set_position(tauri::Position::Physical(PhysicalPosition { x: center_x, y: bottom_y }));
+                }
+            }
+        }
+    }
 }
 
 pub fn start_input_listener(app_handle: AppHandle, recorder: Arc<Mutex<AudioRecorder>>, app_state: Arc<AppState>) {
@@ -43,6 +116,7 @@ pub fn start_input_listener(app_handle: AppHandle, recorder: Arc<Mutex<AudioReco
                     let current_status = app_state.get_status();
                     if current_status == AppStatus::Idle {
                         app_state.set_status(AppStatus::Recording);
+                        update_window_position(&app_handle);
                         let _ = app_handle.emit("status_update", "Recording");
                         if let Some(tray) = app_handle.tray_by_id("tray") {
                             let _ = tray.set_title(Some("🔴 Rec"));
